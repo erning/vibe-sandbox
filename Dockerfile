@@ -10,23 +10,26 @@ RUN useradd -u ${UID} -g ${GID} -G sudo -s /bin/bash ${USER}
 #
 
 RUN if [ -n "${APT_MIRROR}" ]; then \
+      cp /etc/apt/sources.list.d/debian.sources /tmp/debian.sources.orig; \
       sed -i "s|http://deb.debian.org/debian|${APT_MIRROR}|g" /etc/apt/sources.list.d/debian.sources; \
+    fi \
+    && apt-get update && apt-get install -y --no-install-recommends \
+      ca-certificates \
+      curl \
+      git \
+      openssh-client \
+      coreutils \
+      binutils \
+      sudo \
+      wget \
+      tmux \
+      build-essential \
+      zip unzip xz-utils \
+      fzf ripgrep tree procps \
+    && rm -rf /var/lib/apt/lists/* \
+    && if [ -f /tmp/debian.sources.orig ]; then \
+      mv /tmp/debian.sources.orig /etc/apt/sources.list.d/debian.sources; \
     fi
-
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates \
-    curl \
-    git \
-    openssh-client \
-    coreutils \
-    binutils \
-    sudo \
-    wget \
-    tmux \
-    build-essential \
-    zip unzip xz-utils \
-    fzf ripgrep tree procps \
-    && rm -rf /var/lib/apt/lists/*
 
 #
 

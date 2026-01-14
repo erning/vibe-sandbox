@@ -8,6 +8,7 @@ usage() {
 Usage:
   vibe build        Build docker image using Dockerfile next to vibe
   vibe run          Run docker container; mount current directory to /project
+                  Optional: mount host auth/config files if present (read-only)
 
 Examples:
   # Use USTC Debian mirror for faster downloads
@@ -41,29 +42,6 @@ PY
   perl -MCwd=abs_path -e 'print abs_path(shift)' "$1"
 }
 
-require_host_paths() {
-  local required_paths=(
-    "$HOME/.config/opencode/opencode.json"
-    "$HOME/.local/share/opencode/auth.json"
-    "$HOME/.config/cce"
-    "$HOME/.factory/config.json"
-    "$HOME/.factory/auth.json"
-  )
-
-  local missing_paths=()
-  local required_path
-  for required_path in "${required_paths[@]}"; do
-    if [ ! -e "$required_path" ]; then
-      missing_paths+=("$required_path")
-    fi
-  done
-
-  if [ "${#missing_paths[@]}" -ne 0 ]; then
-    printf 'Missing required paths:\n' >&2
-    printf '  %s\n' "${missing_paths[@]}" >&2
-    exit 1
-  fi
-}
 
 cmd="${1:-}"
 case "$cmd" in
@@ -103,17 +81,44 @@ case "$cmd" in
     container_name="${CONTAINER_NAME:-vibe-coding}"
     container_user="${CONTAINER_USER:-viber}"
 
-    require_host_paths
+    docker_args=(
+      --rm
+      -it
+      --name "$container_name"
+      -v "$workdir":/project
+    )
 
-    docker run --rm -it \
-      --name "$container_name" \
-      -v "$workdir":/project \
-      -v "$(realpath_compat "$HOME/.config/opencode/opencode.json")":"/home/${container_user}/.config/opencode/opencode.json" \
-      -v "$(realpath_compat "$HOME/.local/share/opencode/auth.json")":"/home/${container_user}/.local/share/opencode/auth.json" \
-      -v "$(realpath_compat "$HOME/.config/cce")":"/home/${container_user}/.config/cce" \
-      -v "$(realpath_compat "$HOME/.factory/config.json")":"/home/${container_user}/.factory/config.json" \
-      -v "$(realpath_compat "$HOME/.factory/auth.json")":"/home/${container_user}/.factory/auth.json" \
-      "$image_name"
+    if [ -e "$HOME/.config/opencode/opencode.json" ]; then
+      docker_args+=(
+        -v "$(realpath_compat "$HOME/.config/opencode/opencode.json"):/home/${container_user}/.config/opencode/opencode.json:ro"
+      )
+    fi
+
+    if [ -e "$HOME/.local/share/opencode/auth.json" ]; then
+      docker_args+=(
+        -v "$(realpath_compat "$HOME/.local/share/opencode/auth.json"):/home/${container_user}/.local/share/opencode/auth.json:ro"
+      )
+    fi
+
+    if [ -e "$HOME/.config/cce" ]; then
+      docker_args+=(
+        -v "$(realpath_compat "$HOME/.config/cce"):/home/${container_user}/.config/cce:ro"
+      )
+    fi
+
+    if [ -e "$HOME/.factory/config.json" ]; then
+      docker_args+=(
+        -v "$(realpath_compat "$HOME/.factory/config.json"):/home/${container_user}/.factory/config.json:ro"
+      )
+    fi
+
+    if [ -e "$HOME/.factory/auth.json" ]; then
+      docker_args+=(
+        -v "$(realpath_compat "$HOME/.factory/auth.json"):/home/${container_user}/.factory/auth.json:ro"
+      )
+    fi
+
+    docker run "${docker_args[@]}" "$image_name"
     ;;
   *)
     printf 'Unknown command: %s\n\n' "$cmd" >&2

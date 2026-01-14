@@ -22,7 +22,7 @@ Minimal Docker-based AI coding environment (Debian 12) plus host-side build/run 
 | Add/remove installed tools | `Dockerfile` | Prefer minimal layers; symlink into `~/.local/bin`.
 | Change container user/UID/GID | `Dockerfile` + `vibe` | Build args via `UID`/`GID` env vars (defaults: 1000/100).
 | Change APT mirror | `vibe` | Controlled via `APT_MIRROR` (default: empty; no override).
-| Change which host files are mounted | `vibe` | `vibe run` does preflight + `docker run -v` mounts.
+| Change which host files are mounted | `vibe` | `vibe run` mounts host auth/config files only if they exist (read-only).
 | Change image/container names | `vibe` | Controlled via `IMAGE_NAME`, `CONTAINER_NAME`, `CONTAINER_USER`.
 
 ## CONVENTIONS (THIS REPO)
@@ -31,7 +31,7 @@ Minimal Docker-based AI coding environment (Debian 12) plus host-side build/run 
 - All user-installed CLIs are expected to be reachable via `~/.local/bin` in `PATH`.
 
 ## ANTI-PATTERNS (THIS PROJECT)
-- Do not remove the host preflight check (required host config/auth files) unless you also change mount behavior.
+- Do not silently change mount behavior for host auth/config files (they are conditional and read-only by design).
 - Avoid adding interactive prompts in scripts (fail fast with a clear error).
 - Avoid changing `WORKDIR /project` unless you also update mounts and docs.
 
