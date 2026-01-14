@@ -6,7 +6,7 @@ script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 usage() {
   cat <<'EOF'
 Usage:
-  vibe build            Build docker image using Dockerfile next to vibe
+  vibe build            Build docker image using docker/Dockerfile
   vibe run [--build]    Run docker container; mount current directory to /project
                       Optional: mount host auth/config and git config files if present (read-only)
 
@@ -131,7 +131,7 @@ case "$cmd" in
     docker build \
       "${build_args[@]}" \
       -t "$image_name" \
-      -f "$script_dir/Dockerfile" \
+      -f "$script_dir/docker/Dockerfile" \
       "$script_dir"
     ;;
   run)

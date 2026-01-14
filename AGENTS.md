@@ -10,7 +10,8 @@ Minimal Docker-based AI coding environment (Debian 12) plus host-side build/run 
 ## STRUCTURE
 ```
 ./
-├── Dockerfile        # Container image definition (tools + user)
+├── docker/
+│   └── Dockerfile    # Container image definition (tools + user)
 ├── vibe              # CLI entrypoint: build/run
 ├── README.md         # Placeholder (currently empty)
 └── AGENTS.md         # Agent instructions (this file)
@@ -19,7 +20,7 @@ Minimal Docker-based AI coding environment (Debian 12) plus host-side build/run 
 ## WHERE TO LOOK
 | Task | Location | Notes |
 |------|----------|-------|
-| Add/remove installed tools | `Dockerfile` | Prefer minimal layers; symlink into `~/.local/bin`.
+| Add/remove installed tools | `docker/Dockerfile` | Prefer minimal layers; symlink into `~/.local/bin`.
 | Change container user/UID/GID | `Dockerfile` + `vibe` | Build args via `UID`/`GID` env vars (defaults: 1000/100).
 | Change APT mirror | `vibe` | Controlled via `APT_MIRROR` (default: empty; no override).
 | Change which host files are mounted | `vibe` | `vibe run` mounts host auth/config files only if they exist (read-only).
