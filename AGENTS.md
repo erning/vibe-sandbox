@@ -48,6 +48,9 @@ Minimal Docker-based AI coding environment (Debian 12) plus host-side build/run 
 # Run container (mounts current directory to /project)
 ./vibe run
 
+# Run and build first
+./vibe run --build
+
 # Override names
 IMAGE_NAME=vibe-coding:dev CONTAINER_NAME=vibe-coding-dev CONTAINER_USER=viber ./vibe run
 

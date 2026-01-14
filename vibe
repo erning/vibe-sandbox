@@ -6,21 +6,22 @@ script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 usage() {
   cat <<'EOF'
 Usage:
-  vibe build        Build docker image using Dockerfile next to vibe
-  vibe run          Run docker container; mount current directory to /project
-                  Optional: mount host auth/config and git config files if present (read-only)
+  vibe build            Build docker image using Dockerfile next to vibe
+  vibe run [--build]    Run docker container; mount current directory to /project
+                      Optional: mount host auth/config and git config files if present (read-only)
 
 Examples:
   # Use USTC Debian mirror for faster downloads
   APT_MIRROR=http://mirrors.ustc.edu.cn/debian vibe build
 
 Environment variables:
-  IMAGE_NAME       Docker image tag (default: vibe-coding:latest)
-  CONTAINER_NAME   Docker container name (default: vibe-coding)
-  CONTAINER_USER   Container username (default: viber)
-  APT_MIRROR       Debian mirror override for build (default: empty; no override)
-  UID             Container user id build-arg (default: 1000)
-  GID             Container group id build-arg (default: 100)
+  IMAGE_NAME         Docker image tag (default: vibe-coding:latest)
+  CONTAINER_NAME     Docker container name (default: vibe-coding)
+  CONTAINER_USER     Container username (default: viber)
+  APT_MIRROR         Debian mirror override for build (default: empty; no override)
+  UID                Container user id build-arg (default: 1000)
+  GID                Container group id build-arg (default: 100)
+  VIBE_BUILD_ON_RUN  Set to 1 to auto-build on `vibe run`
 EOF
 }
 
@@ -39,31 +40,63 @@ PY
     return
   fi
 
-  perl -MCwd=abs_path -e 'print abs_path(shift)' "$1"
-}
-
-add_mount_if_exists() {
-  local host_path="$1"
-  local mode="${2:-ro}"
-
-  if [ ! -e "$host_path" ]; then
-    return 0
+  if command -v python >/dev/null 2>&1; then
+    python - <<'PY' "$1"
+import os
+import sys
+print(os.path.realpath(sys.argv[1]))
+PY
+    return
   fi
 
-  case "$host_path" in
-    "$HOME"|"$HOME"/*)
+  if command -v perl >/dev/null 2>&1; then
+    perl -MCwd=abs_path -e 'print abs_path(shift)' "$1"
+    return
+  fi
+
+  printf '%s\n' "$1"
+}
+
+require_docker() {
+  if ! command -v docker >/dev/null 2>&1; then
+    printf 'docker is not installed or not on PATH\n' >&2
+    exit 1
+  fi
+
+  if ! docker info >/dev/null 2>&1; then
+    printf 'docker daemon is not available (is Docker running?)\n' >&2
+    exit 1
+  fi
+}
+
+add_home_mount_if_exists() {
+  local container_user="$1"
+  local home_rel_path="$2"
+  local mode="${3:-ro}"
+
+  if [ -z "$home_rel_path" ]; then
+    printf 'Empty home-relative mount path\n' >&2
+    return 1
+  fi
+
+  case "$home_rel_path" in
+    /*)
+      printf 'Expected HOME-relative path, got absolute: %s\n' "$home_rel_path" >&2
+      return 1
       ;;
-    *)
-      printf 'Refusing to mount non-$HOME path: %s\n' "$host_path" >&2
+    *".."*)
+      printf 'Refusing to mount path containing ..: %s\n' "$home_rel_path" >&2
       return 1
       ;;
   esac
 
-  local container_path
-  container_path="/home/${container_user}/${host_path#"$HOME/"}"
+  local host_path="$HOME/$home_rel_path"
+  if [ ! -e "$host_path" ]; then
+    return 0
+  fi
 
   docker_args+=(
-    -v "$(realpath_compat "$host_path"):${container_path}:${mode}"
+    -v "$(realpath_compat "$host_path"):/home/${container_user}/${home_rel_path}:${mode}"
   )
 }
 
@@ -76,6 +109,8 @@ case "$cmd" in
     ;;
   build)
     shift
+    require_docker
+
     image_name="${IMAGE_NAME:-vibe-coding:latest}"
     container_user="${CONTAINER_USER:-viber}"
     apt_mirror="${APT_MIRROR:-}"
@@ -101,6 +136,33 @@ case "$cmd" in
     ;;
   run)
     shift
+    require_docker
+
+    build_on_run="${VIBE_BUILD_ON_RUN:-0}"
+    while [ "$#" -gt 0 ]; do
+      case "$1" in
+        --build)
+          build_on_run=1
+          shift
+          ;;
+        --no-build)
+          build_on_run=0
+          shift
+          ;;
+        --)
+          shift
+          break
+          ;;
+        *)
+          break
+          ;;
+      esac
+    done
+
+    if [ "$build_on_run" = "1" ]; then
+      "$script_dir/vibe" build
+    fi
+
     workdir="$(pwd)"
     image_name="${IMAGE_NAME:-vibe-coding:latest}"
     container_name="${CONTAINER_NAME:-vibe-coding}"
@@ -113,17 +175,21 @@ case "$cmd" in
       -v "$workdir":/project
     )
 
-    add_mount_if_exists "$HOME/.config/opencode/opencode.json"
-    add_mount_if_exists "$HOME/.local/share/opencode/auth.json"
-    add_mount_if_exists "$HOME/.config/cce"
-    add_mount_if_exists "$HOME/.factory/config.json"
-    add_mount_if_exists "$HOME/.factory/auth.json"
+    home_ro_mounts=(
+      .config/opencode/opencode.json
+      .local/share/opencode/auth.json
+      .config/cce
+      .factory/config.json
+      .factory/auth.json
+      .gitconfig
+      .gitignore_global
+      .config/git/config
+      .config/git/ignore
+    )
 
-    # git config (optional)
-    add_mount_if_exists "$HOME/.gitconfig"
-    add_mount_if_exists "$HOME/.gitignore_global"
-    add_mount_if_exists "$HOME/.config/git/config"
-    add_mount_if_exists "$HOME/.config/git/ignore"
+    for home_rel_path in "${home_ro_mounts[@]}"; do
+      add_home_mount_if_exists "$container_user" "$home_rel_path"
+    done
 
     docker run "${docker_args[@]}" "$image_name"
     ;;
