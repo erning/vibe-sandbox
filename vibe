@@ -8,7 +8,7 @@ usage() {
 Usage:
   vibe build        Build docker image using Dockerfile next to vibe
   vibe run          Run docker container; mount current directory to /project
-                  Optional: mount host auth/config files if present (read-only)
+                  Optional: mount host auth/config and git config files if present (read-only)
 
 Examples:
   # Use USTC Debian mirror for faster downloads
@@ -40,6 +40,31 @@ PY
   fi
 
   perl -MCwd=abs_path -e 'print abs_path(shift)' "$1"
+}
+
+add_mount_if_exists() {
+  local host_path="$1"
+  local mode="${2:-ro}"
+
+  if [ ! -e "$host_path" ]; then
+    return 0
+  fi
+
+  case "$host_path" in
+    "$HOME"|"$HOME"/*)
+      ;;
+    *)
+      printf 'Refusing to mount non-$HOME path: %s\n' "$host_path" >&2
+      return 1
+      ;;
+  esac
+
+  local container_path
+  container_path="/home/${container_user}/${host_path#"$HOME/"}"
+
+  docker_args+=(
+    -v "$(realpath_compat "$host_path"):${container_path}:${mode}"
+  )
 }
 
 
@@ -88,35 +113,17 @@ case "$cmd" in
       -v "$workdir":/project
     )
 
-    if [ -e "$HOME/.config/opencode/opencode.json" ]; then
-      docker_args+=(
-        -v "$(realpath_compat "$HOME/.config/opencode/opencode.json"):/home/${container_user}/.config/opencode/opencode.json:ro"
-      )
-    fi
+    add_mount_if_exists "$HOME/.config/opencode/opencode.json"
+    add_mount_if_exists "$HOME/.local/share/opencode/auth.json"
+    add_mount_if_exists "$HOME/.config/cce"
+    add_mount_if_exists "$HOME/.factory/config.json"
+    add_mount_if_exists "$HOME/.factory/auth.json"
 
-    if [ -e "$HOME/.local/share/opencode/auth.json" ]; then
-      docker_args+=(
-        -v "$(realpath_compat "$HOME/.local/share/opencode/auth.json"):/home/${container_user}/.local/share/opencode/auth.json:ro"
-      )
-    fi
-
-    if [ -e "$HOME/.config/cce" ]; then
-      docker_args+=(
-        -v "$(realpath_compat "$HOME/.config/cce"):/home/${container_user}/.config/cce:ro"
-      )
-    fi
-
-    if [ -e "$HOME/.factory/config.json" ]; then
-      docker_args+=(
-        -v "$(realpath_compat "$HOME/.factory/config.json"):/home/${container_user}/.factory/config.json:ro"
-      )
-    fi
-
-    if [ -e "$HOME/.factory/auth.json" ]; then
-      docker_args+=(
-        -v "$(realpath_compat "$HOME/.factory/auth.json"):/home/${container_user}/.factory/auth.json:ro"
-      )
-    fi
+    # git config (optional)
+    add_mount_if_exists "$HOME/.gitconfig"
+    add_mount_if_exists "$HOME/.gitignore_global"
+    add_mount_if_exists "$HOME/.config/git/config"
+    add_mount_if_exists "$HOME/.config/git/ignore"
 
     docker run "${docker_args[@]}" "$image_name"
     ;;
