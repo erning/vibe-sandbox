@@ -43,11 +43,14 @@ Minimal Docker-based AI coding environment (Debian 12) plus host-side build/run 
 
 ## COMMANDS
 ```bash
+# List available variants (Dockerfile.<name>)
+./vibe list
+
 # Build default image (docker/Dockerfile -> vibe-coding:latest)
 ./vibe build
 
 # Build a variant (docker/Dockerfile.debian12 -> vibe-coding:debian12)
-./vibe build --file debian12
+./vibe build debian12
 
 # Run container (mounts current directory to /project)
 ./vibe run
@@ -56,7 +59,7 @@ Minimal Docker-based AI coding environment (Debian 12) plus host-side build/run 
 ./vibe run --build
 
 # Run and build a variant first
-./vibe run --build --file debian12
+./vibe run debian12 --build
 
 # Override names
 IMAGE_NAME=vibe-coding:dev CONTAINER_NAME=vibe-coding-dev CONTAINER_USER=viber ./vibe run

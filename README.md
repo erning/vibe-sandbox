@@ -3,8 +3,8 @@
 ## Overview
 This repo is a Docker-based sandbox for “vibe coding”: a Debian 12 dev container with common CLI tooling (and AI coding tools) plus a small launcher script (`./vibe`) to build/run it.
 
-- `./vibe build --file <name>` builds from `docker/Dockerfile.<name>` and tags `vibe-coding:<name>` by default.
-- `./vibe build` (no `--file`) builds from `docker/Dockerfile` and tags `vibe-coding:latest` by default.
+- `./vibe build <name>` builds from `docker/Dockerfile.<name>` and tags `vibe-coding:<name>` by default.
+- `./vibe build` (no name) builds from `docker/Dockerfile` and tags `vibe-coding:latest` by default.
 - `./vibe run` runs the image and mounts your current directory to `/project`.
 
 ## Requirements
@@ -13,11 +13,17 @@ This repo is a Docker-based sandbox for “vibe coding”: a Debian 12 dev conta
 
 ## Quickstart
 ```bash
+# List available variants (Dockerfile.<name>)
+./vibe list
+```
+
+
+```bash
 # Build the default image (docker/Dockerfile -> vibe-coding:latest)
 ./vibe build
 
 # Build a variant (docker/Dockerfile.debian12 -> vibe-coding:debian12)
-./vibe build --file debian12
+./vibe build debian12
 
 # Run container (mounts current directory to /project)
 ./vibe run
@@ -26,7 +32,7 @@ This repo is a Docker-based sandbox for “vibe coding”: a Debian 12 dev conta
 ./vibe run --build
 
 # Run and build a variant first
-./vibe run --build --file debian12
+./vibe run debian12 --build
 ```
 
 Inside the container:
@@ -38,15 +44,15 @@ claude --allow-dangerously-skip-permissions
 ```
 
 ## Commands
-### `./vibe build [--file <name>]`
+### `./vibe build [name]`
 Builds the Docker image.
 
 - Dockerfile path:
   - default: `docker/Dockerfile`
-  - with `--file <name>`: `docker/Dockerfile.<name>`
+  - with `name`: `docker/Dockerfile.<name>`
 - Default image tag (when `IMAGE_NAME` is not set):
   - default: `vibe-coding:latest`
-  - with `--file <name>`: `vibe-coding:<name>`
+  - with `name`: `vibe-coding:<name>`
 - Build context: the directory containing `./vibe`.
 - Build args: `UID`, `GID`, `USER`, and optional `APT_MIRROR`.
 
@@ -60,7 +66,7 @@ Runs the container.
 ## Environment Variables
 These affect `./vibe` at runtime:
 
-- `IMAGE_NAME`: image tag override (default depends on `--file`: `vibe-coding:<name>` or `vibe-coding:latest`).
+- `IMAGE_NAME`: image tag override (default depends on `name`: `vibe-coding:<name>` or `vibe-coding:latest`).
 - `CONTAINER_NAME`: container name (default: `vibe-coding`).
 - `CONTAINER_USER`: username inside container (default: `viber`).
 - `UID`: build arg for container user id (default: `1000`).
