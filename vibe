@@ -6,16 +6,19 @@ script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 usage() {
   cat <<'EOF'
 Usage:
-  vibe build            Build docker image using docker/Dockerfile
-  vibe run [--build]    Run docker container; mount current directory to /project
+  vibe build [--file <name>]            Build docker image using docker/Dockerfile[.<name>]
+  vibe run [--build] [--file <name>]    Run docker container; mount current directory to /project
                       Optional: mount host auth/config and git config files if present (read-only)
 
 Examples:
+  # Build with a Dockerfile variant (docker/Dockerfile.debian12)
+  ./vibe build --file debian12
+
   # Use USTC Debian mirror for faster downloads
-  APT_MIRROR=http://mirrors.ustc.edu.cn/debian vibe build
+  APT_MIRROR=http://mirrors.ustc.edu.cn/debian ./vibe build --file debian12
 
 Environment variables:
-  IMAGE_NAME         Docker image tag (default: vibe-coding:latest)
+  IMAGE_NAME         Docker image tag (default: vibe-coding:<name> when using --file; otherwise vibe-coding:latest)
   CONTAINER_NAME     Docker container name (default: vibe-coding)
   CONTAINER_USER     Container username (default: viber)
   APT_MIRROR         Debian mirror override for build (default: empty; no override)
@@ -111,7 +114,47 @@ case "$cmd" in
     shift
     require_docker
 
-    image_name="${IMAGE_NAME:-vibe-coding:latest}"
+    dockerfile_name=""
+    while [ "$#" -gt 0 ]; do
+      case "$1" in
+        --file)
+          if [ "$#" -lt 2 ]; then
+            printf 'Missing value for --file\n' >&2
+            exit 2
+          fi
+          dockerfile_name="$2"
+          shift 2
+          ;;
+        --)
+          shift
+          break
+          ;;
+        *)
+          printf 'Unknown argument for build: %s\n' "$1" >&2
+          exit 2
+          ;;
+      esac
+    done
+
+    if [ -n "$dockerfile_name" ]; then
+      dockerfile_path="$script_dir/docker/Dockerfile.$dockerfile_name"
+    else
+      dockerfile_path="$script_dir/docker/Dockerfile"
+    fi
+
+    if [ ! -f "$dockerfile_path" ]; then
+      printf 'Dockerfile not found: %s\n' "$dockerfile_path" >&2
+      exit 1
+    fi
+
+    if [ -n "${IMAGE_NAME:-}" ]; then
+      image_name="$IMAGE_NAME"
+    elif [ -n "$dockerfile_name" ]; then
+      image_name="vibe-coding:$dockerfile_name"
+    else
+      image_name="vibe-coding:latest"
+    fi
+
     container_user="${CONTAINER_USER:-viber}"
     apt_mirror="${APT_MIRROR:-}"
 
@@ -131,16 +174,25 @@ case "$cmd" in
     docker build \
       "${build_args[@]}" \
       -t "$image_name" \
-      -f "$script_dir/docker/Dockerfile" \
+      -f "$dockerfile_path" \
       "$script_dir"
     ;;
   run)
     shift
     require_docker
 
+    dockerfile_name=""
     build_on_run="${VIBE_BUILD_ON_RUN:-0}"
     while [ "$#" -gt 0 ]; do
       case "$1" in
+        --file)
+          if [ "$#" -lt 2 ]; then
+            printf 'Missing value for --file\n' >&2
+            exit 2
+          fi
+          dockerfile_name="$2"
+          shift 2
+          ;;
         --build)
           build_on_run=1
           shift
@@ -160,11 +212,23 @@ case "$cmd" in
     done
 
     if [ "$build_on_run" = "1" ]; then
-      "$script_dir/vibe" build
+      if [ -n "$dockerfile_name" ]; then
+        "$script_dir/vibe" build --file "$dockerfile_name"
+      else
+        "$script_dir/vibe" build
+      fi
     fi
 
     workdir="$(pwd)"
-    image_name="${IMAGE_NAME:-vibe-coding:latest}"
+
+    if [ -n "${IMAGE_NAME:-}" ]; then
+      image_name="$IMAGE_NAME"
+    elif [ -n "$dockerfile_name" ]; then
+      image_name="vibe-coding:$dockerfile_name"
+    else
+      image_name="vibe-coding:latest"
+    fi
+
     container_name="${CONTAINER_NAME:-vibe-coding}"
     container_user="${CONTAINER_USER:-viber}"
 

@@ -3,3 +3,4 @@
 !.dockerignore
 !docker/
 !docker/Dockerfile
+!docker/Dockerfile.*
