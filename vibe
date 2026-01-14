@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+
+usage() {
+  cat <<'EOF'
+Usage:
+  vibe build        Build docker image using Dockerfile next to vibe
+  vibe run          Run docker container; mount current directory to /project
+
+Examples:
+  # Use USTC Debian mirror for faster downloads
+  APT_MIRROR=http://mirrors.ustc.edu.cn/debian vibe build
+
+Environment variables:
+  IMAGE_NAME       Docker image tag (default: vibe-coding:latest)
+  CONTAINER_NAME   Docker container name (default: vibe-coding)
+  CONTAINER_USER   Container username (default: viber)
+  APT_MIRROR       Debian mirror override for build (default: empty; no override)
+  UID             Container user id build-arg (default: 1000)
+  GID             Container group id build-arg (default: 100)
+EOF
+}
+
+realpath_compat() {
+  if command -v realpath >/dev/null 2>&1; then
+    realpath "$1"
+    return
+  fi
+
+  if command -v python3 >/dev/null 2>&1; then
+    python3 - <<'PY' "$1"
+import os
+import sys
+print(os.path.realpath(sys.argv[1]))
+PY
+    return
+  fi
+
+  perl -MCwd=abs_path -e 'print abs_path(shift)' "$1"
+}
+
+require_host_paths() {
+  local required_paths=(
+    "$HOME/.config/opencode/opencode.json"
+    "$HOME/.local/share/opencode/auth.json"
+    "$HOME/.config/cce"
+    "$HOME/.factory/config.json"
+    "$HOME/.factory/auth.json"
+  )
+
+  local missing_paths=()
+  local required_path
+  for required_path in "${required_paths[@]}"; do
+    if [ ! -e "$required_path" ]; then
+      missing_paths+=("$required_path")
+    fi
+  done
+
+  if [ "${#missing_paths[@]}" -ne 0 ]; then
+    printf 'Missing required paths:\n' >&2
+    printf '  %s\n' "${missing_paths[@]}" >&2
+    exit 1
+  fi
+}
+
+cmd="${1:-}"
+case "$cmd" in
+  -h|--help|help|"" )
+    usage
+    exit 0
+    ;;
+  build)
+    shift
+    image_name="${IMAGE_NAME:-vibe-coding:latest}"
+    container_user="${CONTAINER_USER:-viber}"
+    apt_mirror="${APT_MIRROR:-}"
+
+    user_id="${UID:-1000}"
+    group_id="${GID:-100}"
+
+    build_args=(
+      --build-arg "UID=$user_id"
+      --build-arg "GID=$group_id"
+      --build-arg "USER=$container_user"
+    )
+
+    if [ -n "$apt_mirror" ]; then
+      build_args+=(--build-arg "APT_MIRROR=$apt_mirror")
+    fi
+
+    docker build \
+      "${build_args[@]}" \
+      -t "$image_name" \
+      -f "$script_dir/Dockerfile" \
+      "$script_dir"
+    ;;
+  run)
+    shift
+    workdir="$(pwd)"
+    image_name="${IMAGE_NAME:-vibe-coding:latest}"
+    container_name="${CONTAINER_NAME:-vibe-coding}"
+    container_user="${CONTAINER_USER:-viber}"
+
+    require_host_paths
+
+    docker run --rm -it \
+      --name "$container_name" \
+      -v "$workdir":/project \
+      -v "$(realpath_compat "$HOME/.config/opencode/opencode.json")":"/home/${container_user}/.config/opencode/opencode.json" \
+      -v "$(realpath_compat "$HOME/.local/share/opencode/auth.json")":"/home/${container_user}/.local/share/opencode/auth.json" \
+      -v "$(realpath_compat "$HOME/.config/cce")":"/home/${container_user}/.config/cce" \
+      -v "$(realpath_compat "$HOME/.factory/config.json")":"/home/${container_user}/.factory/config.json" \
+      -v "$(realpath_compat "$HOME/.factory/auth.json")":"/home/${container_user}/.factory/auth.json" \
+      "$image_name"
+    ;;
+  *)
+    printf 'Unknown command: %s\n\n' "$cmd" >&2
+    usage >&2
+    exit 2
+    ;;
+esac
